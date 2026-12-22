@@ -22,6 +22,16 @@ def _parse_list(value: str | None, default: List[str]) -> List[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def _default_model_path() -> Path:
+    env_override = os.getenv("MODEL_PATH")
+    if env_override:
+        return Path(env_override)
+    multiclass_candidate = REPO_ROOT / "models" / "helmet_face_11s.pt"
+    if multiclass_candidate.exists():
+        return multiclass_candidate
+    return REPO_ROOT / "runs" / "detect" / "train" / "weights" / "best.pt"
+
+
 @dataclass
 class Settings:
     """Centralized runtime settings loaded from environment variables."""
@@ -34,11 +44,7 @@ class Settings:
 
     # Inference engine configuration
     inference_backend: str = field(default_factory=lambda: os.getenv("INFERENCE_BACKEND", "auto").lower())
-    model_path: Path = field(
-        default_factory=lambda: Path(
-            os.getenv("MODEL_PATH", str(REPO_ROOT / "runs" / "detect" / "train" / "weights" / "best.pt"))
-        )
-    )
+    model_path: Path = field(default_factory=_default_model_path)
     onnx_model_path: Path = field(
         default_factory=lambda: Path(
             os.getenv("ONNX_MODEL_PATH", str(REPO_ROOT / "artifacts" / "helmet_best.onnx"))

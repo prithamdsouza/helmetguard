@@ -31,6 +31,8 @@ _NO_HELMET_PATTERNS = (
     "unhelmeted",
     "bare_head",
     "barehead",
+    "bare_face",
+    "face",
     "head",
 )
 
