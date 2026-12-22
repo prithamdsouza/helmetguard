@@ -106,6 +106,9 @@ docker compose up --build
 ## MLOps Workflow
 
 ```bash
+# Fetch the active multi-class helmet vs. bare-face runtime model
+python -m ml.download_model
+
 # Audit and regenerate verified baseline report JSON
 python -m ml.analyze_baseline
 
@@ -152,7 +155,7 @@ Key variables read by `backend/config.py` (all have safe defaults):
 | --- | --- | --- |
 | `INFERENCE_BACKEND` | `auto` | `auto` (prefers ONNX if exported, else Ultralytics), `onnx`, or `ultralytics` |
 | `MODEL_MODE` | `auto` | `auto`, `multi_class`, `dual_stage`, or `helmet_only` |
-| `MODEL_PATH` | `runs/detect/train/weights/best.pt` | Path to Ultralytics weights |
+| `MODEL_PATH` | `models/helmet_face_11s.pt` (fallback: `runs/detect/train/weights/best.pt`) | Active weights path (multi-class `helmet` / `face` model auto-selected when downloaded) |
 | `ONNX_MODEL_PATH` | `artifacts/helmet_best.onnx` | Path to exported ONNX graph |
 | `PERSON_MODEL_PATH` | `""` | Optional secondary person detector weights for `dual_stage` mode |
 | `CONF_THRESHOLD` / `IOU_THRESHOLD` | `0.55` / `0.45` | Default detection and NMS thresholds |

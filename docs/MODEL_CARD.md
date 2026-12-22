@@ -1,7 +1,26 @@
-# Model Card — Baseline Helmet Detector
+# Model Card — HelmetGuard Detectors
 
-## Summary
-The baseline weight artifact committed in `runs/detect/train/weights/best.pt` is a compact single-class object detector trained to localize `motorcycle-helmets`.
+## Active Runtime Model (Multi-Class `helmet` vs. `face`)
+When `models/helmet_face_11s.pt` is present (fetched via `python -m ml.download_model`), the backend automatically runs in `multi_class` mode using open-source pretrained `helmet` / `face` weights from `leeyunjai/yolo11-helmet` (`helmet-11s.pt`). Canonical label normalization maps `face` → `no_helmet`, unlocking real violation alerts, temporal debouncing, and SQLite incident persistence.
+
+### Live Regression Evaluation (Bare-Face Failure Mode)
+After a real webcam bare-face frame triggered a `92%` false positive `helmet` detection on the original single-class baseline, we benchmarked five public multi-class candidates against the cropped bare-face frame and real worn motorcycle helmet crops:
+
+| Candidate | Classes | Bare-Face Prediction | Worn Helmet Crop | Verdict |
+| --- | --- | --- | --- | --- |
+| Original baseline (`best.pt`) | `motorcycle-helmets` | `helmet` (`92%`) — **FP** | Strong on stock product photos | Kept for baseline audit only |
+| `iam-tsr/yolov8n-helmet-detection` | `With Helmet`, `Without Helmet` | `With Helmet` (`74.7%`) — **FP** | Missed on mosaic | Rejected |
+| `nnsohamnn/helmet-detection-yolo11` | `With Helmet`, `Without Helmet` | `With Helmet` (`46.3%`) — **FP** | Missed on crops | Rejected |
+| `sharathhhhh/safetyHelmet-detection-yolov8` | `With helmet`, `Without helmet` | No detection | No detection | Rejected |
+| `keremberke/yolov8n-hard-hat-detection` | `Hardhat`, `NO-Hardhat` | `NO-Hardhat` (`98.1%`) | Weak on motorcycle helmet (`29.1%`) | Runner-up (hard-hat domain) |
+| **`leeyunjai/yolo11-helmet` (`helmet_face_11s.pt`)** | `helmet`, `face` | **`face` → `no_helmet` (`88.6%`)** | **`helmet` (`85.2%`)** | **Selected active runtime model** |
+
+Live four-frame sequence verification on the bare-face crop confirmed persistent tracking (`track=1`), hysteresis debouncing (`pending_violation` on frames 1–3, `violation` + `alert_active=true` + SQLite incident on frame 4), and steady-state CPU latency of `~125–160 ms` per frame.
+
+---
+
+## Baseline Artifact — Original Single-Class Detector
+The original weight artifact committed in `runs/detect/train/weights/best.pt` is a compact single-class object detector trained to localize `motorcycle-helmets`.
 
 All metrics below are generated directly from `runs/detect/train/results.csv`, `args.yaml`, and `confusion_matrix.png` via `python -m ml.analyze_baseline` and surfaced interactively in the **Model Lab** tab of the HelmetGuard console.
 
