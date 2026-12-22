@@ -1,7 +1,10 @@
 "use client"
 
+import { useState } from "react"
 import {
   ResponsiveContainer,
+  AreaChart,
+  Area,
   LineChart,
   Line,
   XAxis,
@@ -10,213 +13,257 @@ import {
   Tooltip,
   Legend,
 } from "recharts"
-import { AlertCircle, CheckCircle2, FileBarChart2, Microscope } from "lucide-react"
+import { AlertCircle, CheckCircle2, ArrowUpRight } from "lucide-react"
 import type { BaselineReport } from "@/lib/types"
 
 interface ModelLabProps {
   report: BaselineReport
 }
 
-export default function ModelLab({ report }: ModelLabProps) {
-  const { summary_metrics: sm, confusion_matrix_audit: cm, model_artifact: ma } = report
+const ARTIFACT_GALLERY = [
+  {
+    id: "val",
+    label: "Validation Mosaic",
+    src: "/artifacts/val_batch0_pred.jpg",
+    note: "Reveals stock product-photo domain bias on white backgrounds rather than crowded street scenes.",
+  },
+  {
+    id: "cm",
+    label: "Confusion Matrix",
+    src: "/artifacts/confusion_matrix.png",
+    note: "Raw counts over 41 ground-truth instances: 40 true positives, 9 background false positives, 1 miss.",
+  },
+  {
+    id: "pr",
+    label: "PR Curve",
+    src: "/artifacts/BoxPR_curve.png",
+    note: "Precision-recall envelope demonstrating strong recall prior to real-world domain shift.",
+  },
+  {
+    id: "f1",
+    label: "F1 vs Confidence",
+    src: "/artifacts/BoxF1_curve.png",
+    note: "Operating threshold sensitivity used to pick production confidence cutoffs.",
+  },
+  {
+    id: "labels",
+    label: "Label Distribution",
+    src: "/artifacts/labels.jpg",
+    note: "Bounding-box size and spatial anchor distribution of the baseline training split.",
+  },
+]
 
-  const kpis = [
-    {
-      label: "PEAK mAP@50",
-      value: `${(sm.best_map50.value * 100).toFixed(1)}%`,
-      sub: `Epoch ${sm.best_map50.epoch}`,
-    },
-    {
-      label: "PEAK mAP@50-95",
-      value: `${(sm.best_map50_95.value * 100).toFixed(1)}%`,
-      sub: `Epoch ${sm.best_map50_95.epoch}`,
-    },
-    {
-      label: "BEST F1 SCORE",
-      value: `${(sm.best_f1.value * 100).toFixed(1)}%`,
-      sub: `Epoch ${sm.best_f1.epoch}`,
-    },
-    {
-      label: "OVERFIT RATIO (CLS)",
-      value: `${sm.cls_loss_overfit_ratio_final}×`,
-      sub: `Val/Train loss @ Ep ${sm.final_epoch.epoch}`,
-    },
-  ]
+export default function ModelLab({ report }: ModelLabProps) {
+  const [maxEpoch, setMaxEpoch] = useState(report.model_artifact.epochs_completed)
+  const [selectedArtifact, setSelectedArtifact] = useState(ARTIFACT_GALLERY[0])
+
+  const { summary_metrics: sm, confusion_matrix_audit: cm, model_artifact: ma } = report
+  const slicedHistory = report.epoch_history.filter((pt) => pt.epoch <= maxEpoch)
 
   return (
-    <div className="space-y-4 animate-rise">
-      {/* Header strip */}
-      <div className="panel-surface rounded-lg p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-amber-400 text-[11px] font-mono-tabular tracking-widest uppercase">
-              <FileBarChart2 className="w-3.5 h-3.5" />
-              Verified Baseline Training Audit
-            </div>
-            <h2 className="font-display text-3xl tracking-wider uppercase mt-1">
-              Model Lab &amp; Error Diagnostics
-            </h2>
-            <p className="text-xs text-muted-foreground mt-1 max-w-2xl">
-              Every curve and metric below is parsed directly from the repository&apos;s actual training CSV and confusion matrix — no synthetic benchmarks.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 text-[11px] font-mono-tabular">
-            <span className="px-2.5 py-1 rounded bg-secondary border border-border">
-              WEIGHTS: {ma.weights_size_mb ?? "—"} MB
-            </span>
-            <span className="px-2.5 py-1 rounded bg-secondary border border-border">
-              IMGSZ: {ma.input_size ?? "—"}px
-            </span>
-            <span className="px-2.5 py-1 rounded bg-secondary border border-border">
-              EPOCHS: {ma.epochs_completed}
-            </span>
-            <span className="px-2.5 py-1 rounded bg-secondary border border-border">
-              CLASS: {ma.classes.join(", ")}
-            </span>
-          </div>
+    <div className="space-y-6 animate-enter">
+      {/* Editorial Hero Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-6 items-end">
+        <div>
+          <p className="text-[11px] tabular-mono uppercase tracking-widest text-[#1B56DB]">
+            Verified Baseline Evaluation · {ma.weights_size_mb} MB Single-Class Artifact
+          </p>
+          <h2 className="font-editorial text-4xl sm:text-5xl tracking-tight mt-1.5 leading-[1.05]">
+            Honest diagnostics from <span className="italic">actual training runs</span>.
+          </h2>
+          <p className="text-sm text-muted-foreground mt-3 max-w-xl leading-relaxed">
+            Every chart, confusion count, and image below comes straight from the repository&apos;s real training CSV and validation plots—audited to expose domain shift and overfitting before deployment.
+          </p>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
-          {kpis.map((item) => (
-            <div key={item.label} className="bg-background/70 border border-border rounded p-3.5">
-              <p className="text-[10px] font-mono-tabular text-muted-foreground tracking-wider">
-                {item.label}
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { label: "Peak mAP@50", value: `${(sm.best_map50.value * 100).toFixed(1)}%`, meta: `Epoch ${sm.best_map50.epoch}`, accent: "#E84C1E" },
+            { label: "Peak mAP@50-95", value: `${(sm.best_map50_95.value * 100).toFixed(1)}%`, meta: `Epoch ${sm.best_map50_95.epoch}`, accent: "#0E7C55" },
+            { label: "Best F1 Score", value: `${(sm.best_f1.value * 100).toFixed(1)}%`, meta: `Epoch ${sm.best_f1.epoch}`, accent: "#1B56DB" },
+            { label: "Cls Loss Divergence", value: `${sm.cls_loss_overfit_ratio_final}×`, meta: `Val / Train @ Ep ${sm.final_epoch.epoch}`, accent: "#B45309" },
+          ].map((stat) => (
+            <div key={stat.label} className="porcelain-card rounded-2xl p-4">
+              <p className="text-[10px] tabular-mono uppercase tracking-wider text-muted-foreground">
+                {stat.label}
               </p>
-              <p className="text-2xl font-mono-tabular font-semibold text-foreground mt-1">
-                {item.value}
+              <p className="font-editorial text-4xl leading-none mt-1.5" style={{ color: stat.accent }}>
+                {stat.value}
               </p>
-              <p className="text-[11px] text-amber-400/90 mt-0.5">{item.sub}</p>
+              <p className="text-[11px] tabular-mono text-muted-foreground mt-1.5">{stat.meta}</p>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="panel-surface rounded-lg p-4">
-          <h3 className="font-display text-lg tracking-wider uppercase mb-3">
-            Detection Accuracy Progression (mAP &amp; F1)
-          </h3>
+      {/* Interactive Chart Scrubber */}
+      <div className="porcelain-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold">Epoch Window</span>
+          <span className="px-2.5 py-0.5 rounded-full bg-secondary tabular-mono text-xs">
+            1 – {maxEpoch}
+          </span>
+        </div>
+        <div className="flex-1 max-w-md flex items-center gap-3">
+          <span className="text-[11px] tabular-mono text-muted-foreground">10</span>
+          <input
+            type="range"
+            min={10}
+            max={ma.epochs_completed}
+            value={maxEpoch}
+            onChange={(e) => setMaxEpoch(Number(e.target.value))}
+            className="instrument-slider flex-1"
+          />
+          <span className="text-[11px] tabular-mono text-muted-foreground">{ma.epochs_completed}</span>
+        </div>
+        <p className="text-[11px] tabular-mono text-muted-foreground">
+          Close-mosaic transition at epoch <span className="text-foreground font-semibold">{ma.close_mosaic_epoch}</span>
+        </p>
+      </div>
+
+      {/* Learning Curves */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="porcelain-card rounded-2xl p-5">
+          <h3 className="text-sm font-semibold">Detection Quality Progression</h3>
+          <p className="text-xs text-muted-foreground mb-4">mAP@50, mAP@50-95, and F1 across training epochs</p>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={report.epoch_history}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f252e" />
-                <XAxis dataKey="epoch" stroke="#7b8794" fontSize={11} />
-                <YAxis domain={[0, 1]} stroke="#7b8794" fontSize={11} />
+              <AreaChart data={slicedHistory}>
+                <defs>
+                  <linearGradient id="mapGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#E84C1E" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#E84C1E" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#ECE8E0" />
+                <XAxis dataKey="epoch" stroke="#7B8086" fontSize={11} />
+                <YAxis domain={[0, 1]} stroke="#7B8086" fontSize={11} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#0e1115",
-                    border: "1px solid #242b35",
+                    backgroundColor: "#FFFFFF",
+                    border: "1px solid #DCD7CC",
+                    borderRadius: "10px",
                     fontSize: "12px",
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Line type="monotone" dataKey="map50" name="mAP@50" stroke="#f59e0b" dot={false} strokeWidth={2} />
-                <Line type="monotone" dataKey="map50_95" name="mAP@50-95" stroke="#10b981" dot={false} strokeWidth={2} />
-                <Line type="monotone" dataKey="f1" name="F1" stroke="#38bdf8" dot={false} strokeWidth={1.75} />
-              </LineChart>
+                <Area type="monotone" dataKey="map50" name="mAP@50" stroke="#E84C1E" fill="url(#mapGrad)" strokeWidth={2} />
+                <Line type="monotone" dataKey="map50_95" name="mAP@50-95" stroke="#0E7C55" dot={false} strokeWidth={2} />
+                <Line type="monotone" dataKey="f1" name="F1" stroke="#1B56DB" dot={false} strokeWidth={1.75} />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="panel-surface rounded-lg p-4">
-          <h3 className="font-display text-lg tracking-wider uppercase mb-3">
-            Classification Loss Divergence (Overfitting Check)
-          </h3>
+        <div className="porcelain-card rounded-2xl p-5">
+          <h3 className="text-sm font-semibold">Overfitting Signal (Train vs Val Cls Loss)</h3>
+          <p className="text-xs text-muted-foreground mb-4">
+            Validation classification loss bottoms at epoch {sm.lowest_val_cls_loss.epoch} ({sm.lowest_val_cls_loss.value})
+          </p>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={report.epoch_history}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f252e" />
-                <XAxis dataKey="epoch" stroke="#7b8794" fontSize={11} />
-                <YAxis stroke="#7b8794" fontSize={11} />
+              <LineChart data={slicedHistory}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#ECE8E0" />
+                <XAxis dataKey="epoch" stroke="#7B8086" fontSize={11} />
+                <YAxis stroke="#7B8086" fontSize={11} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#0e1115",
-                    border: "1px solid #242b35",
+                    backgroundColor: "#FFFFFF",
+                    border: "1px solid #DCD7CC",
+                    borderRadius: "10px",
                     fontSize: "12px",
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Line type="monotone" dataKey="train_cls_loss" name="Train Cls Loss" stroke="#10b981" dot={false} strokeWidth={2} />
-                <Line type="monotone" dataKey="val_cls_loss" name="Val Cls Loss" stroke="#ef4444" dot={false} strokeWidth={2} />
-                <Line type="monotone" dataKey="val_box_loss" name="Val Box Loss" stroke="#f59e0b" dot={false} strokeWidth={1.5} />
+                <Line type="monotone" dataKey="train_cls_loss" name="Train Cls" stroke="#0E7C55" dot={false} strokeWidth={2} />
+                <Line type="monotone" dataKey="val_cls_loss" name="Val Cls" stroke="#E84C1E" dot={false} strokeWidth={2} />
+                <Line type="monotone" dataKey="val_box_loss" name="Val Box" stroke="#1B56DB" dot={false} strokeWidth={1.5} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </div>
       </div>
 
-      {/* Confusion matrix + audited engineering findings */}
-      <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4">
-        <div className="panel-surface rounded-lg p-5">
-          <h3 className="font-display text-lg tracking-wider uppercase mb-1">
-            Confusion Matrix Audit
-          </h3>
-          <p className="text-[11px] text-muted-foreground mb-4">
-            Class: <span className="font-mono-tabular text-foreground">{cm.class_name}</span> ({cm.total_val_ground_truth} val instances)
-          </p>
-
-          <div className="grid grid-cols-2 gap-2.5 text-center font-mono-tabular">
-            <div className="p-4 rounded bg-emerald-500/10 border border-emerald-500/30">
-              <p className="text-[10px] text-emerald-300 uppercase">True Positive</p>
-              <p className="text-3xl font-semibold text-emerald-400 mt-1">{cm.true_positives}</p>
-            </div>
-            <div className="p-4 rounded bg-amber-500/10 border border-amber-500/30">
-              <p className="text-[10px] text-amber-300 uppercase">False Positive</p>
-              <p className="text-3xl font-semibold text-amber-400 mt-1">{cm.false_positives_background}</p>
-            </div>
-            <div className="p-4 rounded bg-red-500/10 border border-red-500/30">
-              <p className="text-[10px] text-red-300 uppercase">False Negative</p>
-              <p className="text-3xl font-semibold text-red-400 mt-1">{cm.false_negatives}</p>
-            </div>
-            <div className="p-4 rounded bg-secondary border border-border">
-              <p className="text-[10px] text-muted-foreground uppercase">Recall / Prec</p>
-              <p className="text-lg font-semibold text-foreground mt-2">
-                {(cm.recall_at_eval_conf * 100).toFixed(1)}%
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                P: {(cm.precision_at_eval_conf * 100).toFixed(1)}%
-              </p>
-            </div>
+      {/* Real Artifact Gallery + Confusion Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5">
+        <div className="porcelain-card rounded-2xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border bg-[#FAF9F6] flex flex-wrap gap-1.5">
+            {ARTIFACT_GALLERY.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelectedArtifact(item)}
+                className={`px-3 py-1 rounded-full text-xs font-medium transition ${
+                  selectedArtifact.id === item.id
+                    ? "bg-[#111315] text-white"
+                    : "bg-white border border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="bg-[#FAF9F6] p-4 flex items-center justify-center min-h-[340px]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={selectedArtifact.src}
+              alt={selectedArtifact.label}
+              className="max-h-[360px] w-auto rounded-lg border border-border bg-white shadow-sm"
+            />
+          </div>
+          <div className="px-5 py-3 border-t border-border flex items-center justify-between gap-4 text-xs">
+            <p className="text-muted-foreground">{selectedArtifact.note}</p>
+            <a
+              href={selectedArtifact.src}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-[#1B56DB] font-medium shrink-0 hover:underline"
+            >
+              Open raw <ArrowUpRight className="w-3.5 h-3.5" />
+            </a>
           </div>
         </div>
 
-        <div className="panel-surface rounded-lg p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <Microscope className="w-4 h-4 text-amber-400" />
-            <h3 className="font-display text-lg tracking-wider uppercase">
-              Audited Engineering Gaps &amp; Remediations
-            </h3>
+        {/* Confusion Counts + Audited Gaps */}
+        <div className="space-y-4">
+          <div className="porcelain-card rounded-2xl p-5">
+            <h3 className="text-sm font-semibold">Confusion Matrix Audit</h3>
+            <p className="text-xs text-muted-foreground mb-3">
+              Class: <span className="tabular-mono text-foreground">{cm.class_name}</span> · {cm.total_val_ground_truth} val instances
+            </p>
+            <div className="grid grid-cols-3 gap-2.5 text-center">
+              <div className="rounded-xl bg-[#ECFDF5] border border-[#0E7C55]/20 p-3">
+                <p className="text-[10px] tabular-mono uppercase text-[#0E7C55]">TP</p>
+                <p className="font-editorial text-4xl text-[#0E7C55] mt-1">{cm.true_positives}</p>
+              </div>
+              <div className="rounded-xl bg-[#FFF7ED] border border-[#B45309]/20 p-3">
+                <p className="text-[10px] tabular-mono uppercase text-[#B45309]">FP (BG)</p>
+                <p className="font-editorial text-4xl text-[#B45309] mt-1">{cm.false_positives_background}</p>
+              </div>
+              <div className="rounded-xl bg-[#FFF1EC] border border-[#E84C1E]/25 p-3">
+                <p className="text-[10px] tabular-mono uppercase text-[#E84C1E]">FN</p>
+                <p className="font-editorial text-4xl text-[#E84C1E] mt-1">{cm.false_negatives}</p>
+              </div>
+            </div>
+            <div className="flex justify-between text-xs tabular-mono mt-3 pt-3 border-t border-border text-muted-foreground">
+              <span>Precision <strong className="text-foreground">{(cm.precision_at_eval_conf * 100).toFixed(1)}%</strong></span>
+              <span>Recall <strong className="text-foreground">{(cm.recall_at_eval_conf * 100).toFixed(1)}%</strong></span>
+              <span>F1 <strong className="text-foreground">{(cm.f1_at_eval_conf * 100).toFixed(1)}%</strong></span>
+            </div>
           </div>
-          <div className="space-y-2.5">
-            {report.engineering_findings.map((finding) => (
-              <div
-                key={finding.title}
-                className="p-3 rounded bg-background/70 border border-border flex items-start gap-3"
-              >
-                {finding.severity === "critical" ? (
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+
+          <div className="porcelain-card rounded-2xl p-5 space-y-2.5">
+            <h3 className="text-sm font-semibold">Audited Gaps &amp; Remediations</h3>
+            {report.engineering_findings.map((f) => (
+              <div key={f.title} className="flex items-start gap-2.5 p-2.5 rounded-xl bg-input border border-border/70">
+                {f.severity === "critical" ? (
+                  <AlertCircle className="w-4 h-4 text-[#E84C1E] shrink-0 mt-0.5" />
                 ) : (
-                  <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-[#0E7C55] shrink-0 mt-0.5" />
                 )}
                 <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-semibold text-foreground">{finding.title}</span>
-                    <span
-                      className={`text-[9px] font-mono-tabular uppercase px-1.5 py-0.5 rounded border ${
-                        finding.severity === "critical"
-                          ? "bg-red-500/10 text-red-400 border-red-500/30"
-                          : finding.severity === "high"
-                            ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
-                            : "bg-sky-500/10 text-sky-300 border-sky-500/30"
-                      }`}
-                    >
-                      {finding.severity}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                    {finding.detail}
-                  </p>
+                  <p className="text-xs font-semibold">{f.title}</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5 leading-relaxed">{f.detail}</p>
                 </div>
               </div>
             ))}

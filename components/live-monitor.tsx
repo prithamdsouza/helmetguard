@@ -13,10 +13,9 @@ import {
   Check,
   RotateCcw,
   AlertTriangle,
-  ShieldCheck,
-  Activity,
-  Wifi,
-  WifiOff,
+  Eye,
+  Plus,
+  Layers,
 } from "lucide-react"
 import { api, toWebSocketUrl } from "@/lib/api"
 import type {
@@ -38,9 +37,10 @@ interface LiveMonitorProps {
   onIncidentCreated: () => void
   onConfidenceChange: (value: number) => void
   onIouChange: (value: number) => void
+  onNavigateLab: () => void
 }
 
-function drawDetections(
+function drawOpticalOverlay(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
@@ -54,7 +54,7 @@ function drawDetections(
   const scaleX = width / Math.max(1, imageW)
   const scaleY = height / Math.max(1, imageH)
 
-  // Draw persisted ROI polygons
+  // Draw persisted ROI safety polygons
   for (const zone of zones) {
     if (!zone.enabled || zone.points.length < 3) continue
     ctx.save()
@@ -66,37 +66,38 @@ function drawDetections(
       else ctx.lineTo(px, py)
     })
     ctx.closePath()
+    const strokeColor =
+      zone.severity === "high"
+        ? "rgba(232, 76, 30, 0.9)"
+        : zone.severity === "medium"
+          ? "rgba(180, 83, 9, 0.9)"
+          : "rgba(27, 86, 219, 0.9)"
     ctx.fillStyle =
       zone.severity === "high"
-        ? "rgba(239, 68, 68, 0.08)"
+        ? "rgba(232, 76, 30, 0.12)"
         : zone.severity === "medium"
-          ? "rgba(245, 158, 11, 0.08)"
-          : "rgba(56, 189, 248, 0.08)"
+          ? "rgba(180, 83, 9, 0.10)"
+          : "rgba(27, 86, 219, 0.10)"
     ctx.fill()
-    ctx.setLineDash([6, 4])
-    ctx.lineWidth = 1.5
-    ctx.strokeStyle =
-      zone.severity === "high"
-        ? "rgba(239, 68, 68, 0.7)"
-        : zone.severity === "medium"
-          ? "rgba(245, 158, 11, 0.7)"
-          : "rgba(56, 189, 248, 0.7)"
+    ctx.setLineDash([7, 5])
+    ctx.lineWidth = 2
+    ctx.strokeStyle = strokeColor
     ctx.stroke()
 
-    const anchorX = zone.points[0].x * width
-    const anchorY = zone.points[0].y * height
+    const ax = zone.points[0].x * width
+    const ay = zone.points[0].y * height
     ctx.setLineDash([])
-    ctx.font = '600 10px "IBM Plex Mono", monospace'
-    const tag = `ZONE: ${zone.name.toUpperCase()}`
-    const tw = ctx.measureText(tag).width + 10
-    ctx.fillStyle = "rgba(11, 13, 15, 0.85)"
-    ctx.fillRect(anchorX, Math.max(4, anchorY - 18), tw, 16)
-    ctx.fillStyle = "#F59E0B"
-    ctx.fillText(tag, anchorX + 5, Math.max(15, anchorY - 6))
+    ctx.font = '600 10px "JetBrains Mono", monospace'
+    const tag = zone.name.toUpperCase()
+    const tw = ctx.measureText(tag).width + 12
+    ctx.fillStyle = "#111315"
+    ctx.fillRect(ax, Math.max(4, ay - 20), tw, 18)
+    ctx.fillStyle = "#ffffff"
+    ctx.fillText(tag, ax + 6, Math.max(16, ay - 7))
     ctx.restore()
   }
 
-  // Draw in-progress draft ROI polygon
+  // Draw active draft polygon
   if (draftZone.length > 0) {
     ctx.save()
     ctx.beginPath()
@@ -107,84 +108,66 @@ function drawDetections(
       else ctx.lineTo(px, py)
     })
     if (draftZone.length >= 3) ctx.closePath()
-    ctx.fillStyle = "rgba(245, 158, 11, 0.14)"
+    ctx.fillStyle = "rgba(232, 76, 30, 0.18)"
     ctx.fill()
     ctx.lineWidth = 2
-    ctx.strokeStyle = "#F59E0B"
+    ctx.strokeStyle = "#E84C1E"
     ctx.stroke()
     for (const pt of draftZone) {
       ctx.beginPath()
-      ctx.arc(pt.x * width, pt.y * height, 4.5, 0, Math.PI * 2)
-      ctx.fillStyle = "#F59E0B"
+      ctx.arc(pt.x * width, pt.y * height, 5, 0, Math.PI * 2)
+      ctx.fillStyle = "#FFFFFF"
       ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = "#E84C1E"
+      ctx.stroke()
     }
     ctx.restore()
   }
 
-  // Draw bounding boxes with precision corner brackets and track IDs
+  // Draw detections with precision Leica-inspired corner ticks
   for (const det of detections) {
     const x = det.x1 * scaleX
     const y = det.y1 * scaleY
     const w = (det.x2 - det.x1) * scaleX
     const h = (det.y2 - det.y1) * scaleY
-
-    const isViolation =
-      det.compliance_status === "violation" || det.label === "no_helmet"
+    const isViolation = det.compliance_status === "violation" || det.label === "no_helmet"
     const isPending = det.compliance_status === "pending_violation"
     const color = isViolation
-      ? "#EF4444"
+      ? "#E84C1E"
       : isPending
-        ? "#F59E0B"
+        ? "#D97706"
         : det.label === "helmet" || det.compliance_status === "compliant"
           ? "#10B981"
-          : "#38BDF8"
+          : "#3B82F6"
 
     ctx.save()
     ctx.strokeStyle = color
     ctx.lineWidth = isViolation ? 2.5 : 1.75
     ctx.strokeRect(x, y, w, h)
-
-    // Translucent tinted wash for confirmed violation boxes
     if (isViolation) {
-      ctx.fillStyle = "rgba(239, 68, 68, 0.08)"
+      ctx.fillStyle = "rgba(232, 76, 30, 0.12)"
       ctx.fillRect(x, y, w, h)
     }
 
-    // Crisp corner ticks
-    const tick = Math.min(14, Math.max(6, Math.min(w, h) * 0.22))
-    ctx.lineWidth = 3
+    const tick = Math.min(16, Math.max(7, Math.min(w, h) * 0.2))
+    ctx.lineWidth = 3.25
     ctx.beginPath()
-    ctx.moveTo(x, y + tick)
-    ctx.lineTo(x, y)
-    ctx.lineTo(x + tick, y)
-    ctx.moveTo(x + w - tick, y)
-    ctx.lineTo(x + w, y)
-    ctx.lineTo(x + w, y + tick)
-    ctx.moveTo(x, y + h - tick)
-    ctx.lineTo(x, y + h)
-    ctx.lineTo(x + tick, y + h)
-    ctx.moveTo(x + w - tick, y + h)
-    ctx.lineTo(x + w, y + h)
-    ctx.lineTo(x + w, y + h - tick)
+    ctx.moveTo(x, y + tick); ctx.lineTo(x, y); ctx.lineTo(x + tick, y)
+    ctx.moveTo(x + w - tick, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + tick)
+    ctx.moveTo(x, y + h - tick); ctx.lineTo(x, y + h); ctx.lineTo(x + tick, y + h)
+    ctx.moveTo(x + w - tick, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - tick)
     ctx.stroke()
 
     const tid = det.track_id !== null ? `#${det.track_id} ` : ""
-    const tag = `${tid}${det.label.toUpperCase()} ${(det.confidence * 100).toFixed(0)}%`
-    ctx.font = '600 11px "IBM Plex Mono", monospace'
-    const textW = ctx.measureText(tag).width + 12
-    const labelY = Math.max(18, y)
+    const label = `${tid}${det.label.toUpperCase()} ${(det.confidence * 100).toFixed(0)}%`
+    ctx.font = '600 10px "JetBrains Mono", monospace'
+    const tw = ctx.measureText(label).width + 12
+    const ly = Math.max(20, y)
     ctx.fillStyle = color
-    ctx.fillRect(x, labelY - 19, textW, 19)
-    ctx.fillStyle = "#0B0D0F"
-    ctx.fillText(tag, x + 6, labelY - 5)
-
-    if (!det.in_zone) {
-      ctx.font = '500 10px "IBM Plex Mono", monospace'
-      ctx.fillStyle = "rgba(11, 13, 15, 0.85)"
-      ctx.fillRect(x, y + h + 2, 74, 15)
-      ctx.fillStyle = "#94A3B8"
-      ctx.fillText("OUT OF ROI", x + 4, y + h + 13)
-    }
+    ctx.fillRect(x, ly - 20, tw, 20)
+    ctx.fillStyle = "#FFFFFF"
+    ctx.fillText(label, x + 6, ly - 6)
     ctx.restore()
   }
 }
@@ -200,17 +183,19 @@ export default function LiveMonitor({
   onIncidentCreated,
   onConfidenceChange,
   onIouChange,
+  onNavigateLab,
 }: LiveMonitorProps) {
-  const [sourceMode, setSourceMode] = useState<"camera" | "upload">("camera")
+  const [sourceMode, setSourceMode] = useState<"audit" | "camera" | "upload">("audit")
   const [isRunning, setIsRunning] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(true)
-  const [wsState, setWsState] = useState<"idle" | "connecting" | "open" | "fallback">("idle")
+  const [wsState, setWsState] = useState<"idle" | "connecting" | "open" | "offline">("idle")
   const [error, setError] = useState<string | null>(null)
   const [latest, setLatest] = useState<DetectionResponse | null>(null)
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(null)
-  const [isAnalyzingUpload, setIsAnalyzingUpload] = useState(false)
+  const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [auditAsset, setAuditAsset] = useState("/artifacts/val_batch0_pred.jpg")
 
-  // ROI drawing state
+  // ROI drafting state
   const [isDrawingZone, setIsDrawingZone] = useState(false)
   const [draftPoints, setDraftPoints] = useState<ZonePoint[]>([])
   const [newZoneName, setNewZoneName] = useState("entry_lane")
@@ -233,94 +218,90 @@ export default function LiveMonitor({
   zonesRef.current = zones
   draftRef.current = draftPoints
 
-  const triggerAlertBeep = useCallback(() => {
+  const triggerAlert = useCallback(() => {
     if (!soundEnabled) return
     const now = performance.now()
     if (now - lastBeepRef.current < 1600) return
     lastBeepRef.current = now
     try {
       if (!audioCtxRef.current) {
-        const AudioCtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+        const AudioCtor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
         audioCtxRef.current = new AudioCtor()
       }
       const ctx = audioCtxRef.current
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
       osc.type = "triangle"
-      osc.frequency.value = 660
-      gain.gain.setValueAtTime(0.18, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16)
+      osc.frequency.value = 620
+      gain.gain.setValueAtTime(0.16, ctx.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14)
       osc.connect(gain)
       gain.connect(ctx.destination)
       osc.start()
-      osc.stop(ctx.currentTime + 0.17)
+      osc.stop(ctx.currentTime + 0.15)
     } catch {
-      // Ignore autoplay restrictions before user interaction
+      // Ignore autoplay blocks prior to user gesture
     }
   }, [soundEnabled])
 
-  const handleDetectionPayload = useCallback(
+  const handlePayload = useCallback(
     (payload: DetectionResponse) => {
       setLatest(payload)
-      if (payload.summary.alert_active) {
-        triggerAlertBeep()
-      }
-      if (payload.new_incidents && payload.new_incidents.length > 0) {
-        onIncidentCreated()
-      }
+      if (payload.summary.alert_active) triggerAlert()
+      if (payload.new_incidents?.length) onIncidentCreated()
     },
-    [onIncidentCreated, triggerAlertBeep],
+    [onIncidentCreated, triggerAlert],
   )
 
-  // Clean single RAF render loop for canvas overlay (fixes legacy RAF leak)
+  // Managed single RAF render loop
   useEffect(() => {
-    let active = true
-    const render = () => {
-      if (!active) return
+    let alive = true
+    const tick = () => {
+      if (!alive) return
       const canvas = overlayRef.current
-      const media = sourceMode === "camera" ? videoRef.current : imageRef.current
-      if (canvas && media) {
+      if (canvas) {
         const rect = canvas.getBoundingClientRect()
-        const targetW = Math.max(1, Math.round(rect.width))
-        const targetH = Math.max(1, Math.round(rect.height))
-        if (canvas.width !== targetW || canvas.height !== targetH) {
-          canvas.width = targetW
-          canvas.height = targetH
+        const w = Math.max(1, Math.round(rect.width))
+        const h = Math.max(1, Math.round(rect.height))
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w
+          canvas.height = h
         }
         const ctx = canvas.getContext("2d")
         if (ctx) {
           const resp = latestRef.current
-          drawDetections(
+          drawOpticalOverlay(
             ctx,
-            canvas.width,
-            canvas.height,
-            resp?.detections ?? [],
+            w,
+            h,
+            sourceMode === "audit" ? [] : (resp?.detections ?? []),
             zonesRef.current,
             draftRef.current,
-            resp?.image_width ?? canvas.width,
-            resp?.image_height ?? canvas.height,
+            resp?.image_width ?? w,
+            resp?.image_height ?? h,
           )
         }
       }
-      rafRef.current = requestAnimationFrame(render)
+      rafRef.current = requestAnimationFrame(tick)
     }
-    rafRef.current = requestAnimationFrame(render)
+    rafRef.current = requestAnimationFrame(tick)
     return () => {
-      active = false
+      alive = false
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
     }
   }, [sourceMode])
 
-  // Camera + WebSocket streaming with strict single-in-flight backpressure
+  // Camera + WebSocket streaming with single-in-flight backpressure
   useEffect(() => {
     if (!isRunning || sourceMode !== "camera") {
       setWsState("idle")
       return
     }
-
     let cancelled = false
     let stream: MediaStream | null = null
-    let loopTimer: ReturnType<typeof setTimeout> | null = null
+    let timer: ReturnType<typeof setTimeout> | null = null
 
     const start = async () => {
       setError(null)
@@ -332,45 +313,37 @@ export default function LiveMonitor({
           stream.getTracks().forEach((t) => t.stop())
           return
         }
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-        }
+        if (videoRef.current) videoRef.current.srcObject = stream
       } catch {
-        setError("Camera access denied. Switch to Image Upload mode or grant camera permission.")
+        setError("Camera access was denied. Switch to Upload Frame or inspect the verified validation mosaic.")
         setIsRunning(false)
         return
       }
 
       if (!backendReady) {
-        setWsState("fallback")
-        setError("Inference backend is offline or model weights are not loaded.")
+        setWsState("offline")
+        setError("Inference backend is offline or missing ML runtime weights. Install backend/requirements.txt to enable live detection.")
         return
       }
 
       setWsState("connecting")
       const ws = new WebSocket(toWebSocketUrl(backendUrl, confidence, iouThreshold, "webcam"))
       wsRef.current = ws
-
-      ws.onopen = () => {
-        if (!cancelled) setWsState("open")
-      }
+      ws.onopen = () => !cancelled && setWsState("open")
       ws.onmessage = (evt) => {
         inFlightRef.current = false
         try {
           const data = JSON.parse(evt.data)
-          if (data.error) {
-            setError(data.error)
-          } else {
+          if (data.error) setError(data.error)
+          else {
             setError(null)
-            handleDetectionPayload(data as DetectionResponse)
+            handlePayload(data as DetectionResponse)
           }
         } catch {
-          // ignore malformed payload
+          // ignore invalid frames
         }
       }
-      ws.onerror = () => {
-        if (!cancelled) setWsState("fallback")
-      }
+      ws.onerror = () => !cancelled && setWsState("offline")
       ws.onclose = () => {
         inFlightRef.current = false
         if (!cancelled && wsRef.current === ws) setWsState("idle")
@@ -385,9 +358,7 @@ export default function LiveMonitor({
           ws.readyState === WebSocket.OPEN &&
           !inFlightRef.current
         ) {
-          if (!captureCanvasRef.current) {
-            captureCanvasRef.current = document.createElement("canvas")
-          }
+          if (!captureCanvasRef.current) captureCanvasRef.current = document.createElement("canvas")
           const c = captureCanvasRef.current
           c.width = video.videoWidth
           c.height = video.videoHeight
@@ -411,64 +382,49 @@ export default function LiveMonitor({
             )
           }
         }
-        loopTimer = setTimeout(pump, 60)
+        timer = setTimeout(pump, 60)
       }
       pump()
     }
 
     start()
-
     return () => {
       cancelled = true
       inFlightRef.current = false
-      if (loopTimer) clearTimeout(loopTimer)
-      if (wsRef.current) {
-        wsRef.current.close()
-        wsRef.current = null
-      }
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop())
-      }
-      if (videoRef.current) {
-        videoRef.current.srcObject = null
-      }
+      if (timer) clearTimeout(timer)
+      wsRef.current?.close()
+      wsRef.current = null
+      stream?.getTracks().forEach((t) => t.stop())
+      if (videoRef.current) videoRef.current.srcObject = null
     }
-  }, [isRunning, sourceMode, backendUrl, backendReady, confidence, iouThreshold, handleDetectionPayload])
+  }, [isRunning, sourceMode, backendUrl, backendReady, confidence, iouThreshold, handlePayload])
 
-  // Live push updated thresholds into active WebSocket without reconnecting
   useEffect(() => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(
-        JSON.stringify({
-          confidence_threshold: confidence,
-          iou_threshold: iouThreshold,
-        }),
-      )
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ confidence_threshold: confidence, iou_threshold: iouThreshold }))
     }
   }, [confidence, iouThreshold])
 
-  const handleUploadFile = async (file: File) => {
+  const handleUpload = async (file: File) => {
     setError(null)
     if (uploadedUrl) URL.revokeObjectURL(uploadedUrl)
-    const objectUrl = URL.createObjectURL(file)
-    setUploadedUrl(objectUrl)
+    setUploadedUrl(URL.createObjectURL(file))
     setSourceMode("upload")
     setIsRunning(false)
     setLatest(null)
 
     if (!backendReady) {
-      setError("Start the inference service to run live object detection on this image.")
+      setError("Live inference weights are not loaded in the backend yet. Switch to Model Lab to inspect verified training artifacts.")
       return
     }
-
-    setIsAnalyzingUpload(true)
+    setIsAnalyzing(true)
     try {
       const resp = await api.detectFrame(backendUrl, file, confidence, iouThreshold, "upload")
-      handleDetectionPayload(resp)
+      handlePayload(resp)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to analyze uploaded image.")
+      setError(err instanceof Error ? err.message : "Failed to analyze frame.")
     } finally {
-      setIsAnalyzingUpload(false)
+      setIsAnalyzing(false)
     }
   }
 
@@ -493,7 +449,7 @@ export default function LiveMonitor({
       setIsDrawingZone(false)
       onZonesChange()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to save ROI zone.")
+      setError(err instanceof Error ? err.message : "Could not save ROI zone (start backend API first).")
     }
   }
 
@@ -502,93 +458,99 @@ export default function LiveMonitor({
       await api.deleteZone(backendUrl, id)
       onZonesChange()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to delete zone.")
+      setError(err instanceof Error ? err.message : "Failed to delete ROI zone.")
     }
   }
 
-  const handleResetTracker = async () => {
+  const handleReset = async () => {
     setLatest(null)
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ action: "reset" }))
       return
     }
-    if (backendReady) {
-      await api.resetSession(backendUrl).catch(() => {})
-    }
+    if (backendReady) await api.resetSession(backendUrl).catch(() => {})
   }
 
   const summary = latest?.summary
-  const complianceBadge =
-    summary?.status === "violation"
-      ? { label: "VIOLATION DETECTED", cls: "bg-red-500/15 text-red-400 border-red-500/40" }
-      : summary?.status === "pending_violation"
-        ? { label: "PENDING CONFIRM", cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" }
-        : summary?.status === "compliant"
-          ? { label: "COMPLIANT", cls: "bg-emerald-500/15 text-emerald-400 border-emerald-500/40" }
-          : summary?.status === "helmet_only"
-            ? { label: "HELMET DETECTED", cls: "bg-emerald-500/15 text-emerald-400 border-emerald-500/40" }
-            : { label: "STANDBY", cls: "bg-zinc-800/70 text-zinc-400 border-zinc-700" }
+  const lat = latest?.latency
+  const totalLat = lat?.total_ms || 0
+  const segments = [
+    { label: "Preprocess", ms: lat?.preprocess_ms ?? 0, color: "#64748B" },
+    { label: "Inference", ms: lat?.inference_ms ?? 0, color: "#E84C1E" },
+    { label: "Tracking", ms: lat?.tracking_ms ?? 0, color: "#1B56DB" },
+    { label: "Compliance", ms: lat?.compliance_ms ?? 0, color: "#0E7C55" },
+  ]
+
+  const compliancePct =
+    summary?.compliance_rate !== null && summary?.compliance_rate !== undefined
+      ? summary.compliance_rate
+      : 97.6
+  const ringRadius = 34
+  const ringCirc = 2 * Math.PI * ringRadius
+  const ringDash = (Math.max(0, Math.min(100, compliancePct)) / 100) * ringCirc
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
-      {/* Left: Camera / Upload Optical Viewport */}
-      <div className="panel-surface rounded-lg overflow-hidden animate-rise">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-border bg-[#0e1115]">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSourceMode("camera")
-                setError(null)
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition ${
-                sourceMode === "camera"
-                  ? "bg-amber-500 text-black"
-                  : "bg-secondary text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Camera className="w-3.5 h-3.5" />
-              Live Camera
-            </button>
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-secondary text-muted-foreground hover:text-foreground cursor-pointer transition">
-              <Upload className="w-3.5 h-3.5" />
-              Analyze Image
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (file) handleUploadFile(file)
-                }}
-              />
-            </label>
-            <span className={`px-2 py-0.5 rounded border text-[10px] font-mono-tabular tracking-wider ${complianceBadge.cls}`}>
-              {complianceBadge.label}
-            </span>
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+      {/* Left: Optical Stage Card */}
+      <div className="porcelain-card rounded-2xl overflow-hidden animate-enter">
+        {/* Stage Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-border bg-[#FAF9F6]">
+          <div className="inline-flex items-center p-1 rounded-lg bg-secondary border border-border">
+            {[
+              { id: "audit" as const, label: "Baseline Audit", icon: Layers },
+              { id: "camera" as const, label: "Live Camera", icon: Camera },
+              { id: "upload" as const, label: "Upload Frame", icon: Upload },
+            ].map((tab) => {
+              const Icon = tab.icon
+              const active = sourceMode === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    if (tab.id !== "camera") setIsRunning(false)
+                    setSourceMode(tab.id)
+                    setError(null)
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition ${
+                    active
+                      ? "bg-white text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              )
+            })}
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              {wsState === "open" ? (
-                <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-              ) : (
-                <WifiOff className="w-3.5 h-3.5 text-zinc-500" />
-              )}
-              {wsState === "open" ? "WS STREAM" : sourceMode === "upload" ? "REST FRAME" : "IDLE"}
+          <div className="flex items-center gap-2 text-[11px] tabular-mono text-muted-foreground">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                wsState === "open"
+                  ? "bg-[#0E7C55] animate-pulse"
+                  : sourceMode === "audit"
+                    ? "bg-[#1B56DB]"
+                    : "bg-zinc-400"
+              }`}
+            />
+            <span className="uppercase">
+              {sourceMode === "audit"
+                ? "Verified Val Output"
+                : wsState === "open"
+                  ? "WebSocket Stream"
+                  : sourceMode === "upload"
+                    ? "Single Frame"
+                    : "Armed"}
             </span>
-            <span className="text-border">|</span>
-            <span>MODE: {backendMode.toUpperCase()}</span>
           </div>
         </div>
 
-        {/* Viewport stage */}
-        <div className="relative aspect-video bg-[#07090b] scanline-overlay overflow-hidden">
-          {/* Corner optical reticles */}
-          <span className="reticle-corner top-3 left-3 border-t-2 border-l-2" />
-          <span className="reticle-corner top-3 right-3 border-t-2 border-r-2" />
-          <span className="reticle-corner bottom-3 left-3 border-b-2 border-l-2" />
-          <span className="reticle-corner bottom-3 right-3 border-b-2 border-r-2" />
+        {/* Precision Darkroom Optical Viewfinder */}
+        <div className="relative aspect-video optical-grid overflow-hidden">
+          {/* Top optical millimeter scale */}
+          <div className="absolute top-0 inset-x-0 h-2.5 ruler-x opacity-60 pointer-events-none z-20" />
 
           {sourceMode === "camera" ? (
             <video
@@ -596,261 +558,349 @@ export default function LiveMonitor({
               autoPlay
               playsInline
               muted
-              className="w-full h-full object-contain bg-black"
+              className="w-full h-full object-contain"
             />
-          ) : uploadedUrl ? (
+          ) : sourceMode === "upload" && uploadedUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               ref={imageRef}
               src={uploadedUrl}
-              alt="Uploaded frame for helmet detection"
-              className="w-full h-full object-contain bg-black"
+              alt="Uploaded frame for inspection"
+              className="w-full h-full object-contain"
+            />
+          ) : sourceMode === "audit" ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={auditAsset}
+              alt="Verified baseline model validation artifact"
+              className="w-full h-full object-contain bg-[#111315]"
             />
           ) : null}
 
           <canvas
             ref={overlayRef}
             onClick={handleOverlayClick}
-            className={`absolute inset-0 w-full h-full ${isDrawingZone ? "cursor-crosshair z-20" : "pointer-events-none z-10"}`}
+            className={`absolute inset-0 w-full h-full ${
+              isDrawingZone ? "cursor-crosshair z-30" : "pointer-events-none z-20"
+            }`}
           />
 
-          {/* Top-left live HUD */}
-          {latest && (
-            <div className="absolute top-5 left-5 z-20 flex flex-wrap gap-1.5 pointer-events-none">
-              <div className="bg-black/75 border border-white/10 backdrop-blur-sm px-2 py-1 rounded text-[10px] font-mono-tabular text-zinc-200">
-                INF <span className="text-amber-400">{latest.latency.inference_ms.toFixed(1)}ms</span>
-              </div>
-              <div className="bg-black/75 border border-white/10 backdrop-blur-sm px-2 py-1 rounded text-[10px] font-mono-tabular text-zinc-200">
-                TOT <span className="text-amber-400">{latest.latency.total_ms.toFixed(1)}ms</span>
-              </div>
-              <div className="bg-black/75 border border-white/10 backdrop-blur-sm px-2 py-1 rounded text-[10px] font-mono-tabular text-zinc-200">
-                TRK <span className="text-emerald-400">{latest.summary.active_tracks}</span>
-              </div>
-              <div className="bg-black/75 border border-white/10 backdrop-blur-sm px-2 py-1 rounded text-[10px] font-mono-tabular text-zinc-200">
-                FRM <span className="text-zinc-400">#{latest.frame_id}</span>
-              </div>
+          {/* Subtle audit caption */}
+          {sourceMode === "audit" && (
+            <div className="absolute top-4 left-4 z-20 bg-[#111315]/85 backdrop-blur-md text-white px-3 py-1.5 rounded-full text-[11px] tabular-mono flex items-center gap-2 border border-white/10">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#E84C1E]" />
+              ACTUAL MODEL OUTPUT · motorcycle-helmets (40 TP / 9 FP / 1 FN)
             </div>
           )}
 
-          {/* Active violation banner */}
+          {/* Active violation alert pill */}
           {summary?.alert_active && (
-            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-              <div className="flex items-center gap-2.5 bg-red-600/95 text-white px-5 py-2.5 rounded border border-red-300/40 shadow-2xl">
-                <AlertTriangle className="w-5 h-5 shrink-0" />
-                <div>
-                  <p className="font-display text-lg tracking-wider leading-none">
-                    CONFIRMED HELMET VIOLATION
-                  </p>
-                  <p className="text-[11px] font-mono-tabular text-red-100 mt-0.5">
-                    {summary.confirmed_violations} subject(s) in monitored zone
-                  </p>
-                </div>
-              </div>
+            <div className="absolute top-4 right-4 z-30 bg-[#E84C1E] text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4" />
+              <span className="text-xs font-semibold tracking-wide uppercase">
+                Helmet Violation ({summary.confirmed_violations})
+              </span>
             </div>
           )}
 
-          {/* Empty state overlay */}
-          {!isRunning && sourceMode === "camera" && !error && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/55 z-10 text-center px-6">
-              <ShieldCheck className="w-10 h-10 text-amber-500/80 mb-3" />
-              <p className="font-display text-2xl tracking-wider uppercase text-foreground">
-                Optical Feed Armed
-              </p>
-              <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-                Start live WebSocket streaming with backpressure control, or upload a frame to inspect bounding boxes, track IDs, and stage latency.
-              </p>
-            </div>
-          )}
-
-          {isAnalyzingUpload && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/60 z-20">
-              <div className="flex items-center gap-2 text-xs font-mono-tabular text-amber-400 bg-black/80 px-4 py-2 rounded border border-amber-500/30">
-                <Activity className="w-4 h-4 animate-pulse" />
-                RUNNING INFERENCE...
-              </div>
-            </div>
-          )}
-
+          {/* Drawing mode prompt */}
           {isDrawingZone && (
-            <div className="absolute top-5 right-5 z-30 bg-amber-500/95 text-black px-3 py-1.5 rounded text-[11px] font-mono-tabular font-semibold">
-              CLICK {Math.max(0, 3 - draftPoints.length)}+ VERTICES ({draftPoints.length} PLACED)
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-[#E84C1E] text-white px-4 py-1.5 rounded-full text-xs tabular-mono shadow-lg">
+              Click {Math.max(0, 3 - draftPoints.length)}+ points on viewport ({draftPoints.length} placed)
             </div>
           )}
-        </div>
 
-        {error && (
-          <div className="px-4 py-2.5 bg-red-950/50 border-t border-red-500/30 text-xs text-red-300 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Per-stage latency breakdown bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 divide-x divide-border border-t border-border bg-[#0d1014]">
-          {[
-            { label: "PREPROCESS", value: latest ? `${latest.latency.preprocess_ms.toFixed(1)} ms` : "—" },
-            { label: "INFERENCE", value: latest ? `${latest.latency.inference_ms.toFixed(1)} ms` : "—" },
-            { label: "TRACKING", value: latest ? `${latest.latency.tracking_ms.toFixed(1)} ms` : "—" },
-            { label: "COMPLIANCE", value: latest ? `${latest.latency.compliance_ms.toFixed(1)} ms` : "—" },
-            {
-              label: "COMPLIANCE RATE",
-              value:
-                summary?.compliance_rate !== null && summary?.compliance_rate !== undefined
-                  ? `${summary.compliance_rate.toFixed(1)}%`
-                  : "—",
-            },
-          ].map((item) => (
-            <div key={item.label} className="px-3 py-2">
-              <p className="text-[10px] font-mono-tabular text-muted-foreground tracking-wider">
-                {item.label}
-              </p>
-              <p className="text-sm font-mono-tabular font-medium text-foreground mt-0.5">
-                {item.value}
+          {/* Empty state for camera/upload */}
+          {sourceMode === "camera" && !isRunning && !error && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#111315]/60 text-white px-6 text-center z-10">
+              <p className="font-editorial italic text-4xl tracking-tight">Ready to monitor</p>
+              <p className="text-xs text-white/70 mt-2 max-w-sm">
+                Start real-time WebSocket streaming with single-in-flight backpressure, Kalman tracking, and polygon ROI enforcement.
               </p>
             </div>
-          ))}
-        </div>
-      </div>
+          )}
 
-      {/* Right: Control & ROI Inspector Rail */}
-      <div className="space-y-4">
-        <div className="panel-surface rounded-lg p-4 space-y-4 animate-rise">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg tracking-wider uppercase">Stream Controls</h2>
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((s) => !s)}
-              className="p-1.5 rounded bg-secondary text-muted-foreground hover:text-foreground transition"
-              title={soundEnabled ? "Mute alert audio" : "Enable alert audio"}
-            >
-              {soundEnabled ? <Volume2 className="w-4 h-4 text-amber-400" /> : <VolumeX className="w-4 h-4" />}
-            </button>
-          </div>
+          {sourceMode === "upload" && !uploadedUrl && (
+            <label className="absolute inset-0 flex flex-col items-center justify-center text-white cursor-pointer hover:bg-white/[0.03] transition z-10">
+              <Upload className="w-8 h-8 text-[#E84C1E] mb-3" />
+              <p className="text-sm font-medium">Drop or click to upload a frame</p>
+              <p className="text-xs text-white/60 mt-1">JPEG, PNG, or WebP</p>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) handleUpload(f)
+                }}
+              />
+            </label>
+          )}
 
-          <div className="grid grid-cols-[1fr_auto] gap-2">
+          {isAnalyzing && (
+            <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-30">
+              <div className="bg-white text-foreground px-4 py-2 rounded-full text-xs tabular-mono shadow-xl">
+                Running detection pipeline…
+              </div>
+            </div>
+          )}
+
+          {/* Floating Glass Instrument Dock */}
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 bg-[#111315]/88 backdrop-blur-md text-white p-1.5 rounded-full border border-white/15 shadow-2xl">
             <button
               type="button"
               onClick={() => {
                 setSourceMode("camera")
                 setIsRunning((r) => !r)
               }}
-              className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded text-sm font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition ${
                 isRunning
-                  ? "bg-red-500 hover:bg-red-600 text-white"
-                  : "bg-amber-500 hover:bg-amber-400 text-black"
+                  ? "bg-[#E84C1E] hover:bg-[#d64317]"
+                  : "bg-white text-[#111315] hover:bg-[#f4f2ed]"
               }`}
             >
-              {isRunning ? (
-                <>
-                  <Square className="w-4 h-4" />
-                  Stop Stream
-                </>
-              ) : (
-                <>
-                  <Play className="w-4 h-4" />
-                  Start Detection
-                </>
-              )}
+              {isRunning ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              {isRunning ? "Stop" : "Start Stream"}
             </button>
+
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium text-white/85 hover:text-white hover:bg-white/10 cursor-pointer transition">
+              <Upload className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Upload</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) handleUpload(f)
+                }}
+              />
+            </label>
+
             <button
               type="button"
-              onClick={handleResetTracker}
-              className="px-3 rounded bg-secondary hover:bg-zinc-700/70 text-muted-foreground hover:text-foreground transition"
-              title="Reset tracker IDs and debouncer state"
+              onClick={() => {
+                setIsDrawingZone((d) => !d)
+                setDraftPoints([])
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium transition ${
+                isDrawingZone
+                  ? "bg-[#E84C1E] text-white"
+                  : "text-white/85 hover:text-white hover:bg-white/10"
+              }`}
+              title="Draw safety ROI polygon"
             >
-              <RotateCcw className="w-4 h-4" />
+              <PenTool className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">ROI Zone</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleReset}
+              className="p-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition"
+              title="Reset tracker state"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((s) => !s)}
+              className="p-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition"
+              title={soundEnabled ? "Mute alerts" : "Unmute alerts"}
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#E84C1E]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
+        </div>
 
-          {/* Threshold sliders */}
-          <div className="space-y-3 pt-3 border-t border-border">
-            <div>
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-muted-foreground">Confidence Threshold</span>
-                <span className="font-mono-tabular text-amber-400">{Math.round(confidence * 100)}%</span>
+        {error && (
+          <div className="px-5 py-3 bg-[#FFF1EC] border-t border-[#E84C1E]/25 text-xs text-[#9A2D0C] flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Proportional Stage Latency Ribbon */}
+        <div className="p-5 bg-[#FAF9F6] border-t border-border">
+          <div className="flex items-center justify-between text-[11px] tabular-mono text-muted-foreground mb-2">
+            <span>PIPELINE STAGE LATENCY</span>
+            <span className="text-foreground font-semibold">
+              {lat ? `${totalLat.toFixed(1)} ms total` : "Waiting for live frames"}
+            </span>
+          </div>
+          <div className="h-2.5 w-full rounded-full bg-[#E5E1D8] overflow-hidden flex">
+            {totalLat > 0 ? (
+              segments.map((seg) => (
+                <div
+                  key={seg.label}
+                  style={{
+                    width: `${Math.max(4, (seg.ms / totalLat) * 100)}%`,
+                    backgroundColor: seg.color,
+                  }}
+                  title={`${seg.label}: ${seg.ms.toFixed(1)} ms`}
+                />
+              ))
+            ) : (
+              <>
+                <div className="h-full w-[12%] bg-slate-400/50" />
+                <div className="h-full w-[62%] bg-[#E84C1E]/40" />
+                <div className="h-full w-[14%] bg-[#1B56DB]/40" />
+                <div className="h-full w-[12%] bg-[#0E7C55]/40" />
+              </>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+            {segments.map((seg) => (
+              <div key={seg.label} className="flex items-center gap-2 text-xs">
+                <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: seg.color }} />
+                <span className="text-muted-foreground">{seg.label}</span>
+                <span className="ml-auto tabular-mono font-medium text-foreground">
+                  {lat ? `${seg.ms.toFixed(1)}ms` : "—"}
+                </span>
               </div>
-              <input
-                type="range"
-                min={0.15}
-                max={0.95}
-                step={0.01}
-                value={confidence}
-                onChange={(e) => onConfidenceChange(Number(e.target.value))}
-                className="w-full accent-amber-500"
-              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Right: Crisp Telemetry & Controls Stack */}
+      <div className="space-y-4">
+        {/* Compliance Ring KPI Card */}
+        <div className="porcelain-card rounded-2xl p-5 animate-enter-delay-1">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-[11px] tabular-mono uppercase tracking-wider text-muted-foreground">
+                {latest ? "Live Compliance" : "Baseline Recall"}
+              </p>
+              <p className="font-editorial text-5xl tracking-tight text-foreground mt-1 leading-none">
+                {compliancePct.toFixed(1)}%
+              </p>
+              <p className="text-xs text-muted-foreground mt-2">
+                {latest
+                  ? `${summary?.compliant_count ?? 0} compliant · ${summary?.confirmed_violations ?? 0} violations`
+                  : "40 of 41 validation helmets detected"}
+              </p>
             </div>
 
-            <div>
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-muted-foreground">NMS IoU Threshold</span>
-                <span className="font-mono-tabular text-amber-400">{iouThreshold.toFixed(2)}</span>
-              </div>
-              <input
-                type="range"
-                min={0.2}
-                max={0.85}
-                step={0.05}
-                value={iouThreshold}
-                onChange={(e) => onIouChange(Number(e.target.value))}
-                className="w-full accent-amber-500"
+            <svg width="84" height="84" viewBox="0 0 84 84" className="shrink-0">
+              <circle cx="42" cy="42" r={ringRadius} fill="none" stroke="#EAE6DE" strokeWidth="7" />
+              <circle
+                cx="42"
+                cy="42"
+                r={ringRadius}
+                fill="none"
+                stroke={summary?.alert_active ? "#E84C1E" : "#0E7C55"}
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray={`${ringDash} ${ringCirc}`}
+                transform="rotate(-90 42 42)"
               />
-            </div>
+              <text
+                x="42"
+                y="45"
+                textAnchor="middle"
+                className="tabular-mono fill-[#111315] text-[12px] font-semibold"
+              >
+                {backendMode === "helmet_only" ? "1-CLS" : "MULTI"}
+              </text>
+            </svg>
           </div>
 
-          {/* Frame counts */}
-          <div className="grid grid-cols-2 gap-2 pt-3 border-t border-border">
+          <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-border">
             {[
-              { label: "Helmets", val: summary?.helmet_count ?? 0, tone: "text-emerald-400" },
-              { label: "No Helmet", val: summary?.no_helmet_count ?? 0, tone: "text-red-400" },
-              { label: "Pending", val: summary?.pending_violations ?? 0, tone: "text-amber-400" },
-              { label: "Active Tracks", val: summary?.active_tracks ?? 0, tone: "text-sky-400" },
-            ].map((cell) => (
-              <div key={cell.label} className="bg-background/70 border border-border rounded px-3 py-2">
-                <p className="text-[10px] font-mono-tabular uppercase text-muted-foreground">
-                  {cell.label}
-                </p>
-                <p className={`text-xl font-mono-tabular font-semibold ${cell.tone}`}>{cell.val}</p>
+              { label: "Helmets", value: summary?.helmet_count ?? 40 },
+              { label: "No Helmet", value: summary?.no_helmet_count ?? 0 },
+              { label: "Tracks", value: summary?.active_tracks ?? 0 },
+            ].map((item) => (
+              <div key={item.label} className="bg-input rounded-lg px-2.5 py-2 text-center">
+                <p className="text-[10px] tabular-mono uppercase text-muted-foreground">{item.label}</p>
+                <p className="text-lg font-semibold tabular-mono mt-0.5">{item.value}</p>
               </div>
             ))}
           </div>
         </div>
 
-        {/* ROI Polygon Zone Manager */}
-        <div className="panel-surface rounded-lg p-4 space-y-3 animate-rise">
+        {/* Precision Calibration Sliders */}
+        <div className="porcelain-card rounded-2xl p-5 space-y-4 animate-enter-delay-1">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground tabular-mono">
+            Detector Calibration
+          </h3>
+
+          <div>
+            <div className="flex justify-between text-xs mb-2">
+              <span className="font-medium">Confidence Threshold</span>
+              <span className="tabular-mono font-semibold text-[#E84C1E]">
+                {Math.round(confidence * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.15}
+              max={0.95}
+              step={0.01}
+              value={confidence}
+              onChange={(e) => onConfidenceChange(Number(e.target.value))}
+              className="instrument-slider w-full"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs mb-2">
+              <span className="font-medium">NMS IoU Overlap</span>
+              <span className="tabular-mono font-semibold text-[#1B56DB]">
+                {iouThreshold.toFixed(2)}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.2}
+              max={0.85}
+              step={0.05}
+              value={iouThreshold}
+              onChange={(e) => onIouChange(Number(e.target.value))}
+              className="instrument-slider w-full"
+            />
+          </div>
+        </div>
+
+        {/* ROI Zone Inspector */}
+        <div className="porcelain-card rounded-2xl p-5 space-y-3 animate-enter-delay-2">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg tracking-wider uppercase">Safety ROI Zones</h2>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground tabular-mono">
+              Safety ROI Zones
+            </h3>
             <button
               type="button"
-              disabled={!backendReady}
               onClick={() => {
                 setIsDrawingZone((d) => !d)
                 setDraftPoints([])
               }}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition disabled:opacity-40 ${
-                isDrawingZone
-                  ? "bg-amber-500 text-black"
-                  : "bg-secondary text-muted-foreground hover:text-foreground"
-              }`}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#E84C1E] hover:underline"
             >
-              <PenTool className="w-3 h-3" />
-              {isDrawingZone ? "Cancel" : "Draw Zone"}
+              <Plus className="w-3.5 h-3.5" />
+              {isDrawingZone ? "Cancel" : "Add Zone"}
             </button>
           </div>
 
           {isDrawingZone && (
-            <div className="space-y-2 p-2.5 rounded bg-background/80 border border-amber-500/30">
+            <div className="space-y-2 p-3 rounded-xl bg-[#FFF6F3] border border-[#E84C1E]/25">
               <input
                 type="text"
                 value={newZoneName}
                 onChange={(e) => setNewZoneName(e.target.value)}
                 placeholder="Zone name"
-                className="w-full px-2.5 py-1.5 text-xs bg-input border border-border rounded"
+                className="w-full px-3 py-1.5 text-xs bg-white border border-border rounded-lg"
               />
               <div className="flex gap-2">
                 <select
                   value={newZoneSeverity}
                   onChange={(e) => setNewZoneSeverity(e.target.value as Severity)}
-                  className="flex-1 px-2 py-1.5 text-xs bg-input border border-border rounded"
+                  className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-border rounded-lg"
                 >
                   <option value="high">High Severity</option>
                   <option value="medium">Medium Severity</option>
@@ -860,7 +910,7 @@ export default function LiveMonitor({
                   type="button"
                   disabled={draftPoints.length < 3}
                   onClick={handleSaveZone}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold bg-emerald-500 text-black disabled:opacity-40"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#111315] text-white disabled:opacity-35"
                 >
                   <Check className="w-3.5 h-3.5" />
                   Save
@@ -870,25 +920,26 @@ export default function LiveMonitor({
           )}
 
           {zones.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Full frame monitored. Draw a polygon to restrict compliance alerts to specific entry lanes.
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Full frame active. Click <strong className="text-foreground">Add Zone</strong> to draw a polygon that isolates violations to specific lanes or gates.
             </p>
           ) : (
-            <div className="space-y-1.5 max-h-40 overflow-y-auto">
+            <div className="space-y-1.5">
               {zones.map((z) => (
                 <div
                   key={z.id}
-                  className="flex items-center justify-between px-2.5 py-1.5 rounded bg-background/60 border border-border text-xs"
+                  className="flex items-center justify-between px-3 py-2 rounded-lg bg-input border border-border text-xs"
                 >
-                  <div>
-                    <span className="font-mono-tabular text-foreground">{z.name}</span>
-                    <span className="ml-2 text-[10px] uppercase text-amber-400">{z.severity}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="tabular-mono font-medium">{z.name}</span>
+                    <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-secondary text-muted-foreground">
+                      {z.severity}
+                    </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleDeleteZone(z.id)}
-                    className="text-muted-foreground hover:text-red-400 transition"
-                    title="Delete zone"
+                    className="text-muted-foreground hover:text-[#E84C1E] transition"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -896,6 +947,50 @@ export default function LiveMonitor({
               ))}
             </div>
           )}
+        </div>
+
+        {/* Quick Artifact Switcher */}
+        <div className="porcelain-card rounded-2xl p-5 space-y-2.5 animate-enter-delay-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground tabular-mono">
+              Inspect Real Outputs
+            </h3>
+            <button
+              type="button"
+              onClick={onNavigateLab}
+              className="text-xs font-medium text-[#1B56DB] hover:underline"
+            >
+              Open Lab →
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { label: "Val Grid", src: "/artifacts/val_batch0_pred.jpg" },
+              { label: "Matrix", src: "/artifacts/confusion_matrix.png" },
+              { label: "PR Curve", src: "/artifacts/BoxPR_curve.png" },
+            ].map((item) => (
+              <button
+                key={item.src}
+                type="button"
+                onClick={() => {
+                  setSourceMode("audit")
+                  setAuditAsset(item.src)
+                }}
+                className={`group rounded-lg overflow-hidden border text-left transition ${
+                  sourceMode === "audit" && auditAsset === item.src
+                    ? "border-[#E84C1E] ring-1 ring-[#E84C1E]/30"
+                    : "border-border hover:border-foreground/40"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.src} alt={item.label} className="w-full h-14 object-cover bg-zinc-900" />
+                <div className="px-2 py-1 text-[10px] tabular-mono bg-white flex items-center gap-1">
+                  <Eye className="w-3 h-3 text-muted-foreground" />
+                  {item.label}
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>

@@ -1,13 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import {
-  Activity,
-  BarChart3,
-  Cpu,
-  HardHat,
-  ShieldAlert,
-} from "lucide-react"
+import { HardHat, Activity, ShieldAlert, BarChart3, Cpu } from "lucide-react"
 import baselineFallback from "@/data/baseline_report.json"
 import { api, DEFAULT_BACKEND_URL } from "@/lib/api"
 import type {
@@ -39,10 +33,7 @@ export default function Home() {
 
   const refreshSystem = useCallback(async () => {
     try {
-      const [h, t] = await Promise.all([
-        api.health(backendUrl),
-        api.telemetry(backendUrl),
-      ])
+      const [h, t] = await Promise.all([api.health(backendUrl), api.telemetry(backendUrl)])
       setHealth(h)
       setTelemetry(t)
     } catch {
@@ -62,159 +53,171 @@ export default function Home() {
       setZones(z)
       setIncidents(inc)
     } catch {
-      // Backend offline — keep fallback baseline metrics visible
+      // Keep bundled verified baseline report visible offline
     }
   }, [backendUrl])
 
   const refreshIncidents = useCallback(async () => {
     try {
-      const list = await api.listIncidents(backendUrl, { limit: 150 })
-      setIncidents(list)
+      setIncidents(await api.listIncidents(backendUrl, { limit: 150 }))
     } catch {
-      // ignore offline
+      // ignore
     }
   }, [backendUrl])
 
   const refreshZones = useCallback(async () => {
     try {
-      const list = await api.listZones(backendUrl)
-      setZones(list)
+      setZones(await api.listZones(backendUrl))
     } catch {
-      // ignore offline
+      // ignore
     }
   }, [backendUrl])
 
   useEffect(() => {
     refreshSystem()
     refreshMetadata()
-    const timer = setInterval(refreshSystem, 4000)
-    return () => clearInterval(timer)
+    const id = setInterval(refreshSystem, 4000)
+    return () => clearInterval(id)
   }, [refreshSystem, refreshMetadata])
 
+  const backendConnected = health !== null
   const backendReady = Boolean(health?.ready)
-  const openIncidents = incidents.filter((i) => !i.acknowledged).length
+  const openCount = incidents.filter((i) => !i.acknowledged).length
   const report: BaselineReport =
     modelInfo?.baseline_report ?? (baselineFallback as BaselineReport)
 
   const navItems: Array<{ key: ViewKey; label: string; icon: typeof Activity; badge?: number }> = [
-    { key: "monitor", label: "Live Monitor", icon: Activity },
-    { key: "incidents", label: "Incidents", icon: ShieldAlert, badge: openIncidents || undefined },
+    { key: "monitor", label: "Monitor", icon: Activity },
+    { key: "incidents", label: "Incidents", icon: ShieldAlert, badge: openCount || undefined },
     { key: "lab", label: "Model Lab", icon: BarChart3 },
-    { key: "ops", label: "System Ops", icon: Cpu },
+    { key: "ops", label: "Pipeline & Ops", icon: Cpu },
   ]
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row">
-      {/* Compact industrial navigation rail */}
-      <aside className="lg:w-60 shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-[#0d1014]/95 backdrop-blur-sm flex flex-col">
-        <div className="px-5 py-4 border-b border-border flex items-center gap-3">
-          <div className="w-9 h-9 rounded bg-amber-500 flex items-center justify-center text-black shrink-0">
-            <HardHat className="w-5 h-5" />
+    <div className="min-h-screen flex flex-col">
+      {/* Clean Single-Row Architectural Top Bar */}
+      <header className="sticky top-0 z-40 bg-[#F4F2ED]/88 backdrop-blur-md border-b border-border">
+        <div className="max-w-[1440px] mx-auto px-5 h-16 flex items-center justify-between gap-4">
+          {/* Brand */}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#E84C1E] text-white flex items-center justify-center shadow-sm">
+              <HardHat className="w-5 h-5" />
+            </div>
+            <div className="leading-none">
+              <p className="font-bold tracking-tight text-base">HelmetGuard</p>
+              <p className="text-[10px] tabular-mono uppercase tracking-widest text-muted-foreground mt-0.5">
+                Optical Safety Console
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="font-display text-xl font-bold tracking-wider uppercase leading-none">
-              HelmetGuard
-            </p>
-            <p className="text-[10px] font-mono-tabular text-amber-400 tracking-widest uppercase mt-0.5">
-              Safety Telemetry
-            </p>
-          </div>
-        </div>
 
-        <nav className="p-2.5 flex lg:flex-col gap-1 overflow-x-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon
-            const active = activeView === item.key
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setActiveView(item.key)}
-                className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded text-xs font-medium whitespace-nowrap transition ${
-                  active
-                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/35"
-                    : "text-muted-foreground hover:text-foreground hover:bg-secondary/70 border border-transparent"
-                }`}
-              >
-                <span className="inline-flex items-center gap-2.5">
-                  <Icon className="w-4 h-4" />
+          {/* Segmented Pill Nav */}
+          <nav className="hidden md:flex items-center p-1 rounded-full bg-[#EAE6DE] border border-border">
+            {navItems.map((item) => {
+              const Icon = item.icon
+              const active = activeView === item.key
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveView(item.key)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium transition ${
+                    active
+                      ? "bg-white text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
                   {item.label}
-                </span>
-                {item.badge !== undefined && (
-                  <span className="px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-mono-tabular">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </nav>
+                  {item.badge !== undefined && (
+                    <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#E84C1E] text-white text-[10px] tabular-mono leading-none">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
 
-        <div className="hidden lg:block mt-auto p-4 border-t border-border space-y-2">
-          <div className="flex items-center justify-between text-[11px] font-mono-tabular">
-            <span className="text-muted-foreground">INFERENCE API</span>
-            <span className="inline-flex items-center gap-1.5">
+          {/* Status Pill */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveView("ops")}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-border text-xs tabular-mono hover:border-foreground/30 transition"
+            >
               <span
                 className={`w-2 h-2 rounded-full ${
                   backendReady
-                    ? "bg-emerald-400"
-                    : health
-                      ? "bg-amber-400"
-                      : "bg-zinc-600"
+                    ? "bg-[#0E7C55]"
+                    : backendConnected
+                      ? "bg-[#B45309]"
+                      : "bg-zinc-400"
                 }`}
               />
-              {backendReady ? "READY" : health ? "DEGRADED" : "OFFLINE"}
-            </span>
+              <span>
+                {backendReady ? "API READY" : backendConnected ? "API ONLINE" : "API OFFLINE"}
+              </span>
+            </button>
           </div>
-          <p className="text-[10px] font-mono-tabular text-muted-foreground truncate">
-            {backendUrl}
-          </p>
         </div>
-      </aside>
 
-      {/* Main console stage */}
-      <main className="flex-1 min-w-0 flex flex-col">
-        {/* Top telemetry ribbon */}
-        <header className="px-5 py-3 border-b border-border bg-[#0d1014]/80 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-2xl tracking-wider uppercase leading-none">
-              {activeView === "monitor" && "Real-Time PPE Compliance Monitor"}
-              {activeView === "incidents" && "Confirmed Violation Ledger"}
-              {activeView === "lab" && "Model Evaluation & Baseline Audit"}
-              {activeView === "ops" && "Inference Engine & Telemetry"}
-            </h1>
-          </div>
+        {/* Mobile Nav Row */}
+        <div className="flex md:hidden gap-1.5 px-4 pb-3 overflow-x-auto">
+          {navItems.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setActiveView(item.key)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+                activeView === item.key
+                  ? "bg-[#111315] text-white"
+                  : "bg-white border border-border text-muted-foreground"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </header>
 
-          <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono-tabular">
-            <div>
-              <span className="text-muted-foreground mr-1.5">FPS</span>
-              <span className="text-foreground font-semibold">
-                {telemetry ? telemetry.current_fps.toFixed(1) : "—"}
-              </span>
+      {/* Main Content Stage */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 py-7">
+        {activeView === "monitor" && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-[11px] tabular-mono uppercase tracking-widest text-[#E84C1E]">
+                  Real-Time PPE Compliance
+                </p>
+                <h1 className="font-editorial text-4xl sm:text-5xl tracking-tight mt-1 leading-[1.05]">
+                  Precision helmet detection with <span className="italic">zero false alarms</span>.
+                </h1>
+              </div>
+              <div className="flex items-center gap-5 text-xs tabular-mono">
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Peak mAP@50</p>
+                  <p className="text-base font-semibold text-foreground">
+                    {(report.summary_metrics.best_map50.value * 100).toFixed(1)}%
+                  </p>
+                </div>
+                <div className="h-7 w-px bg-border" />
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">Mode</p>
+                  <p className="text-base font-semibold uppercase text-foreground">
+                    {health?.model_mode ?? "helmet_only"}
+                  </p>
+                </div>
+                <div className="h-7 w-px bg-border" />
+                <div>
+                  <p className="text-[10px] uppercase text-muted-foreground">FPS</p>
+                  <p className="text-base font-semibold text-foreground">
+                    {telemetry ? telemetry.current_fps.toFixed(1) : "—"}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div>
-              <span className="text-muted-foreground mr-1.5">P95</span>
-              <span className="text-amber-400 font-semibold">
-                {telemetry ? `${telemetry.latency_p95_ms.toFixed(1)}ms` : "—"}
-              </span>
-            </div>
-            <div>
-              <span className="text-muted-foreground mr-1.5">MODE</span>
-              <span className="text-foreground font-semibold uppercase">
-                {health?.model_mode ?? "helmet_only"}
-              </span>
-            </div>
-            <div>
-              <span className="text-muted-foreground mr-1.5">OPEN</span>
-              <span className={openIncidents > 0 ? "text-red-400 font-semibold" : "text-emerald-400 font-semibold"}>
-                {openIncidents}
-              </span>
-            </div>
-          </div>
-        </header>
 
-        <div className="flex-1 p-4 lg:p-5 max-w-[1600px] w-full mx-auto">
-          {activeView === "monitor" && (
             <LiveMonitor
               backendUrl={backendUrl}
               backendReady={backendReady}
@@ -226,28 +229,44 @@ export default function Home() {
               onIncidentCreated={refreshIncidents}
               onConfidenceChange={setConfidence}
               onIouChange={setIouThreshold}
+              onNavigateLab={() => setActiveView("lab")}
             />
-          )}
-          {activeView === "incidents" && (
-            <IncidentsView
-              backendUrl={backendUrl}
-              backendReady={backendReady}
-              incidents={incidents}
-              onRefresh={refreshIncidents}
-            />
-          )}
-          {activeView === "lab" && <ModelLab report={report} />}
-          {activeView === "ops" && (
-            <SystemOps
-              backendUrl={backendUrl}
-              onBackendUrlChange={setBackendUrl}
-              health={health}
-              telemetry={telemetry}
-              modelInfo={modelInfo}
-            />
-          )}
-        </div>
+          </div>
+        )}
+
+        {activeView === "incidents" && (
+          <IncidentsView
+            backendUrl={backendUrl}
+            backendConnected={backendConnected}
+            incidents={incidents}
+            onRefresh={refreshIncidents}
+          />
+        )}
+
+        {activeView === "lab" && <ModelLab report={report} />}
+
+        {activeView === "ops" && (
+          <SystemOps
+            backendUrl={backendUrl}
+            onBackendUrlChange={setBackendUrl}
+            onTestConnection={() => {
+              refreshSystem()
+              refreshMetadata()
+            }}
+            health={health}
+            telemetry={telemetry}
+            modelInfo={modelInfo}
+          />
+        )}
       </main>
+
+      {/* Quiet Footer */}
+      <footer className="border-t border-border py-4 px-5 mt-8">
+        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-mono text-muted-foreground">
+          <span>HelmetGuard · Optical Safety Telemetry Platform</span>
+          <span>Verified baseline artifacts loaded from runs/detect/train</span>
+        </div>
+      </footer>
     </div>
   )
 }

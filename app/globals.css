@@ -1,35 +1,36 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
-
 :root {
-  --background: #0b0d0f;
-  --foreground: #eceff4;
-  --card: #111418;
-  --card-foreground: #eceff4;
-  --popover: #14181e;
-  --popover-foreground: #eceff4;
-  --primary: #f59e0b;
-  --primary-foreground: #0b0d0f;
-  --secondary: #1a1f26;
-  --secondary-foreground: #d8dee9;
-  --muted: #171b22;
-  --muted-foreground: #7b8794;
-  --accent: #f59e0b;
-  --accent-foreground: #0b0d0f;
-  --destructive: #ef4444;
-  --destructive-foreground: #fef2f2;
-  --border: #242b35;
-  --input: #1a1f26;
-  --ring: #f59e0b;
-  --radius: 0.375rem;
+  --background: #f4f2ed;
+  --foreground: #111315;
+  --card: #ffffff;
+  --card-foreground: #111315;
+  --popover: #ffffff;
+  --popover-foreground: #111315;
+  --primary: #e84c1e;
+  --primary-foreground: #ffffff;
+  --secondary: #eae6de;
+  --secondary-foreground: #1e2024;
+  --muted: #ece8e0;
+  --muted-foreground: #5f6368;
+  --accent: #e84c1e;
+  --accent-foreground: #ffffff;
+  --destructive: #cf2a2a;
+  --destructive-foreground: #ffffff;
+  --border: #dcd7cc;
+  --input: #f8f6f2;
+  --ring: #e84c1e;
+  --signal-green: #0e7c55;
+  --signal-blue: #1b56db;
+  --signal-amber: #b45309;
+  --radius: 0.75rem;
 }
 
 @theme inline {
-  --font-sans: var(--font-body), "DM Sans", ui-sans-serif, system-ui;
-  --font-display: var(--font-display), "Barlow Condensed", ui-sans-serif;
-  --font-mono: var(--font-mono), "IBM Plex Mono", ui-monospace;
+  --font-sans: var(--font-sans), "Instrument Sans", ui-sans-serif, system-ui;
+  --font-serif: var(--font-serif), "Instrument Serif", Georgia, serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -49,60 +50,87 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring/40;
   }
   body {
     background-color: var(--background);
-    background-image: radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-    background-size: 24px 24px;
+    background-image:
+      linear-gradient(to right, rgba(17, 19, 21, 0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(17, 19, 21, 0.025) 1px, transparent 1px);
+    background-size: 48px 48px;
     color: var(--foreground);
   }
 }
 
-.font-display {
-  font-family: var(--font-display), "Barlow Condensed", sans-serif;
+.font-editorial {
+  font-family: var(--font-serif), "Instrument Serif", Georgia, serif;
 }
 
-.font-mono-tabular {
-  font-family: var(--font-mono), "IBM Plex Mono", monospace;
+.tabular-mono {
+  font-family: var(--font-mono), "JetBrains Mono", monospace;
   font-variant-numeric: tabular-nums;
 }
 
-.panel-surface {
-  background: linear-gradient(180deg, rgba(20, 24, 30, 0.96) 0%, rgba(14, 17, 21, 0.98) 100%);
-  border: 1px solid #242b35;
+.porcelain-card {
+  background: #ffffff;
+  border: 1px solid #dcd7cc;
+  box-shadow: 0 1px 2px rgba(17, 19, 21, 0.04), 0 8px 24px -16px rgba(17, 19, 21, 0.1);
 }
 
-.reticle-corner {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: rgba(245, 158, 11, 0.65);
-  pointer-events: none;
-  z-index: 15;
+.optical-grid {
+  background-color: #141619;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
-.scanline-overlay {
+.ruler-x {
   background-image: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.015) 0px,
-    rgba(255, 255, 255, 0.015) 1px,
+    to right,
+    rgba(255, 255, 255, 0.28) 0px,
+    rgba(255, 255, 255, 0.28) 1px,
     transparent 1px,
-    transparent 4px
+    transparent 16px
   );
 }
 
-@keyframes riseIn {
+/* Precision instrument range slider */
+input[type="range"].instrument-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: #e2ddd3;
+  outline: none;
+}
+
+input[type="range"].instrument-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #111315;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(17, 19, 21, 0.35);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+input[type="range"].instrument-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  background: #e84c1e;
+}
+
+@keyframes enterUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -110,6 +138,14 @@
   }
 }
 
-.animate-rise {
-  animation: riseIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+.animate-enter {
+  animation: enterUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-enter-delay-1 {
+  animation: enterUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.animate-enter-delay-2 {
+  animation: enterUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
 }
