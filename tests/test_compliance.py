@@ -21,12 +21,15 @@ class ComplianceTests(unittest.TestCase):
         self.assertEqual(normalize_label("no-helmet"), "no_helmet")
         self.assertEqual(normalize_label("without_helmet"), "no_helmet")
         self.assertEqual(normalize_label("No Helmet"), "no_helmet")
+        self.assertEqual(normalize_label("face"), "no_helmet")
+        self.assertEqual(normalize_label("bare_face"), "no_helmet")
         self.assertEqual(normalize_label("rider"), "person")
         self.assertEqual(normalize_label("person"), "person")
 
     def test_infer_model_mode(self) -> None:
         self.assertEqual(infer_model_mode({0: "motorcycle-helmets"}), "helmet_only")
         self.assertEqual(infer_model_mode({0: "helmet", 1: "no_helmet"}), "multi_class")
+        self.assertEqual(infer_model_mode({0: "helmet", 1: "face"}), "multi_class")
         self.assertEqual(infer_model_mode({0: "motorcycle-helmets", 1: "person"}), "dual_stage")
 
     def test_helmet_only_mode_does_not_false_alarm_on_empty_frame(self) -> None:
