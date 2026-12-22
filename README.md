@@ -28,7 +28,7 @@ Built with a light porcelain card aesthetic, vermilion safety accents, Instrumen
 ## Repository Structure
 
 ```text
-helmet-detection/
+helmetguard/
 ├── app/                      # Next.js App Router entry, layout, and daylight Swiss design tokens
 ├── backend/
 │   ├── compliance/           # Pure geometry, canonical label normalization, debouncer, compliance engine
