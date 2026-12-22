@@ -1,0 +1,44 @@
+# Reproducible multi-class training recipe targeting real-world rider compliance
+# Expected dataset classes:
+#   0: helmet
+#   1: no_helmet
+#   2: person
+
+base_model: yolo11n.pt
+data: data/helmet_multi/data.yaml
+epochs: 120
+patience: 25
+batch: 16
+imgsz: 640
+optimizer: AdamW
+lr0: 0.002
+lrf: 0.01
+cos_lr: true
+weight_decay: 0.0005
+warmup_epochs: 3.0
+close_mosaic: 15
+seed: 42
+deterministic: true
+amp: true
+workers: 8
+cache: disk
+
+# Robustness augmentations for motion blur, low-light dusk, and varied viewpoints
+hsv_h: 0.015
+hsv_s: 0.7
+hsv_v: 0.55
+degrees: 8.0
+translate: 0.12
+scale: 0.55
+shear: 2.0
+perspective: 0.0005
+fliplr: 0.5
+mosaic: 1.0
+mixup: 0.12
+erasing: 0.25
+
+project: runs/detect
+name: helmet_multi
+exist_ok: false
+plots: true
+val: true
