@@ -1,0 +1,39 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: helmetguard-backend
+    environment:
+      INFERENCE_BACKEND: auto
+      MODEL_MODE: auto
+      CONF_THRESHOLD: "0.55"
+      IOU_THRESHOLD: "0.45"
+      VIOLATION_CONFIRM_FRAMES: "4"
+      VIOLATION_CLEAR_FRAMES: "3"
+      INCIDENT_COOLDOWN_SECONDS: "15"
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      DB_PATH: /app/data/helmetguard.db
+    volumes:
+      - helmetguard_data:/app/data
+      - ./artifacts:/app/artifacts
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_BACKEND_URL: http://localhost:8000
+    container_name: helmetguard-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  helmetguard_data:
