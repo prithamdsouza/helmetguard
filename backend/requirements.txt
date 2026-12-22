@@ -1,6 +1,9 @@
-Flask
-Flask-CORS
-ultralytics
-opencv-python
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
 Pillow
 numpy
+opencv-python-headless
+ultralytics
+onnxruntime
