@@ -1,0 +1,48 @@
+# Model Card — Baseline Helmet Detector
+
+## Summary
+The baseline weight artifact committed in `runs/detect/train/weights/best.pt` is a compact single-class object detector trained to localize `motorcycle-helmets`.
+
+All metrics below are generated directly from `runs/detect/train/results.csv`, `args.yaml`, and `confusion_matrix.png` via `python -m ml.analyze_baseline`.
+
+## Artifact Profile
+- **Weights file**: `best.pt` (`5.96 MB`)
+- **Task**: Object detection
+- **Classes**: `motorcycle-helmets` (single class)
+- **Input resolution**: `640 × 640`
+- **Training schedule**: `50` epochs, batch size `8`, total wall time `338.12s`
+- **Close-mosaic epoch**: `40`
+
+## Verified Training Metrics
+| Metric | Value | Epoch |
+| --- | --- | --- |
+| Best `mAP@50` | `0.9529` | `13` |
+| Best `mAP@50-95` | `0.7890` | `36` |
+| Best `F1` | `0.9301` | `43` |
+| Lowest `val/cls_loss` | `0.5695` | `31` |
+| Final `mAP@50` | `0.9040` | `50` |
+| Final `mAP@50-95` | `0.7645` | `50` |
+| Final `val/train` cls loss ratio | `2.66×` | `50` |
+
+## Confusion Matrix Audit
+Evaluated on `41` validation ground-truth instances (`runs/detect/train/confusion_matrix.png`):
+- **True Positives**: `40`
+- **False Positives (background)**: `9`
+- **False Negatives**: `1`
+- **Precision**: `81.63%`
+- **Recall**: `97.56%`
+- **F1**: `88.89%`
+
+## Known Limitations & Domain Gap
+1. **Product-photo bias**: Visual inspection of `val_batch0_pred.jpg` shows standalone stock helmet images on plain backgrounds rather than riders in traffic, partial occlusion, dusk lighting, or camera motion blur.
+2. **No negative / rider supervision**: Because only `motorcycle-helmets` is labeled, the baseline model cannot independently verify an unhelmeted rider. HelmetGuard handles this honestly via `helmet_only` mode and provides `dual_stage` (`person` + `helmet`) and `multi_class` (`helmet` / `no_helmet` / `person`) pipelines.
+3. **Overfitting signal**: Validation classification loss bottoms out at epoch `31` (`0.5695`) and rises to `0.7865` by epoch `50` while training loss continues falling to `0.2958` (`2.66×` divergence).
+4. **Small evaluation set**: With `41` ground-truth instances, a single detection shifts recall by `2.44%`. Expanding the validation set with stratified real-world rider footage is the highest-leverage next step.
+
+## Recommended Next Training Run
+Use the multi-class recipe in `ml/configs/helmet_multi.yaml`:
+1. Audit and deduplicate images with `python -m ml.prepare_data`.
+2. Train across `helmet`, `no_helmet`, and `person` with early stopping and cosine LR via `python -m ml.train`.
+3. Evaluate calibration (ECE), optimal F1 threshold, and object-size error buckets with `python -m ml.evaluate`.
+4. Export to ONNX with dynamic INT8 quantization and parity verification via `python -m ml.export --int8`.
+5. Measure CPU/GPU latency percentiles via `python -m ml.benchmark`.
