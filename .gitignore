@@ -39,3 +39,4 @@ data/*.db-shm
 data/*.db-wal
 artifacts/*.onnx
 artifacts/*.labels.json
+models/*.pt
